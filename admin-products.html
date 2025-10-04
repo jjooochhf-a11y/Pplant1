@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>إدارة المنتجات</title>
+<style>
+body { font-family: Tahoma, sans-serif; background: #f4f4f4; margin: 0; }
+.sidebar { position: fixed; left: 0; top: 0; width: 220px; height: 100%; background: #4CAF50; color: white; padding-top: 30px; z-index: 1000; }
+.sidebar h2 { text-align: center; margin-bottom: 30px; }
+.sidebar a { display: block; color: white; padding: 15px 20px; text-decoration: none; margin: 5px 0; border-radius: 6px; transition: 0.3s; cursor: pointer; }
+.sidebar a:hover { background: #45A049; }
+
+.main-content { margin-left: 240px; padding: 20px; }
+header { background: green; color: white; padding: 15px; font-size: 22px; text-align: center; margin-bottom: 20px; border-radius: 8px; }
+
+form { background: #fff; padding: 20px; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.2); max-width: 400px; margin: auto; }
+form input, form select, form textarea, form button { width: 100%; padding: 10px; margin: 5px 0; border: 1px solid #ccc; border-radius: 6px; font-size: 14px; }
+form button { background: green; color: white; border: none; cursor: pointer; }
+form button:hover { background: darkgreen; }
+
+#productList { display: flex; flex-wrap: wrap; justify-content: center; margin-top: 30px; }
+.product-card { border: 1px solid #ddd; background: white; padding: 15px; margin: 10px; border-radius: 10px; width: 220px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); text-align: center; }
+.product-card img { max-width: 100%; max-height: 120px; border-radius: 8px; }
+.btn { display: inline-block; margin-top: 8px; padding: 6px 12px; border-radius: 6px; font-size: 14px; cursor: pointer; border: none; }
+.edit-btn { background: orange; color: white; }
+.delete-btn { background: red; color: white; }
+</style>
+</head>
+<body>
+
+<div class="sidebar">
+    <a href="dashboard.html">لوحة التحكم</a>
+    <a href="orders.html">الطلبات</a>
+    <a href="admin-products.html">المنتجات</a>
+</div>
+
+
+<div class="main-content">
+  <header>📦 إدارة المنتجات</header>
+
+  <form id="productForm">
+    <h3 id="formTitle">➕ إضافة منتج جديد</h3>
+    <input type="text" id="productName" placeholder="اسم المنتج" required>
+    <input type="number" id="productPrice" placeholder="السعر" required>
+    <select id="productUnit">
+      <option value="كيلو">كيلو</option>
+      <option value="قطعة">قطعة</option>
+    </select>
+    <textarea id="productDescription" placeholder="وصف المنتج" rows="3"></textarea>
+    <input type="file" id="imageInput" accept="image/*">
+    <input type="hidden" id="productImage">
+    <img id="previewImage" src="" width="100" style="display:none; margin:10px auto;">
+    <button type="button" id="saveBtn">💾 حفظ المنتج</button>
+    <input type="hidden" id="editId">
+  </form>
+
+  <div id="productList">جارٍ تحميل المنتجات...</div>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-app.js";
+import { getFirestore, collection, addDoc, getDocs, deleteDoc, doc, updateDoc } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyCLQFuOOPnSk5HNBcJ0Sm68731inhlEal8",
+  authDomain: "plant-e6787.firebaseapp.com",
+  projectId: "plant-e6787",
+  storageBucket: "plant-e6787.firebasestorage.app",
+  messagingSenderId: "168053133289",
+  appId: "1:168053133289:web:ca2c671f72bfe03b2dc578",
+  measurementId: "G-TWWFBC816T"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+const productsCollection = collection(db, "Products");
+
+const imageInput = document.getElementById("imageInput");
+const productImage = document.getElementById("productImage");
+const previewImage = document.getElementById("previewImage");
+
+// عرض الصورة قبل الحفظ
+imageInput.addEventListener("change", () => {
+  const file = imageInput.files[0];
+  if(file){
+    const reader = new FileReader();
+    reader.onload = () => {
+      productImage.value = reader.result;
+      previewImage.src = reader.result;
+      previewImage.style.display = "block";
+    };
+    reader.readAsDataURL(file);
+  }
+});
+
+// إضافة / تعديل المنتج
+document.getElementById("saveBtn").addEventListener("click", async () => {
+  const name = document.getElementById("productName").value;
+  const price = parseFloat(document.getElementById("productPrice").value);
+  const unit = document.getElementById("productUnit").value;
+  const description = document.getElementById("productDescription").value;
+  const imageBase64 = productImage.value;
+  const editId = document.getElementById("editId").value;
+
+  if(!name || !price) return alert("من فضلك أدخل الاسم والسعر");
+
+  try{
+    if(editId){
+      await updateDoc(doc(db, "Products", editId), { name, price, unit, description, imageBase64, isReal: true });
+      alert("✅ تم تعديل المنتج");
+    } else {
+      await addDoc(productsCollection, { name, price, unit, description, imageBase64, isReal: true });
+      alert("✅ تم إضافة المنتج");
+    }
+
+    document.getElementById("productForm").reset();
+    document.getElementById("editId").value = "";
+    previewImage.style.display = "none";
+    document.getElementById("formTitle").innerText = "➕ إضافة منتج جديد";
+
+    loadProducts();
+  } catch(err){
+    console.error(err);
+    alert("⚠️ حدث خطأ أثناء الحفظ");
+  }
+});
+
+// تحميل وعرض المنتجات
+async function loadProducts(){
+  const productList = document.getElementById("productList");
+  productList.innerHTML = "جارٍ تحميل المنتجات...";
+
+  const querySnapshot = await getDocs(productsCollection);
+  if(querySnapshot.empty){
+    productList.innerHTML = "لا توجد منتجات بعد.";
+    return;
+  }
+
+  productList.innerHTML = "";
+
+  querySnapshot.forEach(d => {
+    const data = d.data();
+    if(!data.isReal) return;
+
+    const card = document.createElement("div");
+    card.className = "product-card";
+    card.innerHTML = `
+      <img src="${data.imageBase64 || ''}" alt="">
+      <h3>${data.name}</h3>
+      <p>${data.price} جنيه / ${data.unit}</p>
+      <p>${data.description || ''}</p>
+      <button class="btn edit-btn" data-id="${d.id}">✏️ تعديل</button>
+      <button class="btn delete-btn" data-id="${d.id}">🗑️ حذف</button>
+    `;
+    productList.appendChild(card);
+  });
+
+  document.querySelectorAll(".edit-btn").forEach(btn=>{
+    btn.addEventListener("click", (e)=>{
+      const id = e.target.getAttribute("data-id");
+      const productDoc = querySnapshot.docs.find(doc=>doc.id===id);
+      const data = productDoc.data();
+      document.getElementById("productName").value = data.name;
+      document.getElementById("productPrice").value = data.price;
+      document.getElementById("productUnit").value = data.unit;
+      document.getElementById("productDescription").value = data.description || "";
+      productImage.value = data.imageBase64 || "";
+      previewImage.src = data.imageBase64 || "";
+      previewImage.style.display = data.imageBase64 ? "block" : "none";
+      document.getElementById("editId").value = id;
+      document.getElementById("formTitle").innerText = "✏️ تعديل المنتج";
+    });
+  });
+
+  document.querySelectorAll(".delete-btn").forEach(btn=>{
+    btn.addEventListener("click", async (e)=>{
+      const id = e.target.getAttribute("data-id");
+      if(confirm("هل أنت متأكد من حذف المنتج؟")){
+        await deleteDoc(doc(db, "Products", id));
+        alert("🗑️ تم حذف المنتج");
+        loadProducts();
+      }
+    });
+  });
+}
+
+window.onload = loadProducts;
+</script>
+
+</body>
+</html>

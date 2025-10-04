@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>لوحة التحكم - Dashboard</title>
+<style>
+body { font-family: Tahoma, sans-serif; background: #f4f4f4; margin: 0; }
+.sidebar { position: fixed; left: 0; top: 0; width: 220px; height: 100%; background: #4CAF50; color: white; padding-top: 30px; z-index: 1000; }
+.sidebar h2 { text-align: center; margin-bottom: 30px; }
+.sidebar a { display: block; color: white; padding: 15px 20px; text-decoration: none; margin: 5px 0; border-radius: 6px; transition: 0.3s; cursor: pointer; }
+.sidebar a:hover { background: #45A049; }
+
+.main-content { margin-left: 240px; padding: 20px; }
+header { background: green; color: white; padding: 15px; font-size: 22px; text-align: center; margin-bottom: 20px; border-radius: 8px; }
+
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 20px; margin-top: 20px; }
+.card { background: white; padding: 20px; border-radius: 12px; box-shadow: 0 5px 15px rgba(0,0,0,0.1); text-align: center; }
+.card h3 { margin-bottom: 15px; color: #4CAF50; }
+.card p { font-size: 24px; font-weight: bold; color: #333; }
+
+.section { margin-top: 30px; background: white; padding: 20px; border-radius: 12px; box-shadow: 0 5px 15px rgba(0,0,0,0.1); }
+.section h3 { color: #4CAF50; margin-bottom: 10px; }
+ul { text-align: right; padding-right: 20px; }
+li { margin-bottom: 6px; }
+
+.logout-btn { display: block; margin: 30px auto 0 auto; padding: 10px 20px; background: #f44336; color: white; text-decoration: none; border-radius: 6px; width: 80%; text-align:center; transition: 0.3s; }
+.logout-btn:hover { background: #d32f2f; }
+</style>
+</head>
+<body>
+
+<div class="sidebar">
+    <a href="dashboard.html">لوحة التحكم</a>
+    <a href="orders.html">الطلبات</a>
+    <a href="admin-products.html">المنتجات</a>
+</div>
+
+<div class="main-content">
+    <header>📊 لوحة التحكم الرئيسية</header>
+
+    <div class="cards">
+        <div class="card">
+            <h3>عدد الطلبات</h3>
+            <p id="ordersCount">0</p>
+        </div>
+        <div class="card">
+            <h3>عدد المستخدمين</h3>
+            <p id="usersCount">0</p>
+        </div>
+        <div class="card">
+            <h3>عدد المنتجات</h3>
+            <p id="productsCount">0</p>
+        </div>
+    </div>
+
+    <div class="section">
+        <h3>📦 أكثر 10 منتجات مبيعًا</h3>
+        <div id="topProducts">جارٍ التحميل...</div>
+    </div>
+
+    <div class="section">
+        <h3>👤 أكثر 10 عملاء شراء</h3>
+        <div id="topClients">جارٍ التحميل...</div>
+    </div>
+
+    <div class="section">
+        <h3>💰 إجمالي المبيعات</h3>
+        <ul>
+            <li>إجمالي المبيعات: <span id="salesTotal">0</span> جنيه</li>
+        </ul>
+    </div>
+
+    <a href="login.html" class="logout-btn">تسجيل الخروج</a>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-app.js";
+import { getFirestore, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
+
+// إعداد Firebase
+const firebaseConfig = {
+    apiKey: "AIzaSyCLQFuOOPnSk5HNBcJ0Sm68731inhlEal8",
+    authDomain: "plant-e6787.firebaseapp.com",
+    projectId: "plant-e6787",
+    storageBucket: "plant-e6787.firebasestorage.app",
+    messagingSenderId: "168053133289",
+    appId: "1:168053133289:web:ca2c671f72bfe03b2dc578",
+    measurementId: "G-TWWFBC816T"
+};
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+
+// مراجع الكوليكشن
+const ordersCol = collection(db, "orders");
+const productsCol = collection(db, "Products");
+
+// دوال مساعدة
+function parseOrderDate(orderDate){
+    if(!orderDate) return new Date();
+    if(typeof orderDate === "string") return new Date(orderDate);
+    if(orderDate.seconds) return new Date(orderDate.seconds*1000);
+    return new Date(orderDate);
+}
+
+// جلب البيانات
+onSnapshot(ordersCol, snapshot => {
+    const phonesSet = new Set();
+    const productSales = {};
+    const clientSales = {};
+    let salesTotal = 0;
+
+    snapshot.forEach(doc => {
+        const order = doc.data();
+        const phone = order.phone || "غير معروف";
+        phonesSet.add(phone);
+
+        const orderTotal = order.cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+        salesTotal += orderTotal;
+
+        order.cart.forEach(item => {
+            productSales[item.name] = (productSales[item.name] || 0) + item.quantity;
+        });
+
+        clientSales[phone] = (clientSales[phone] || 0) + orderTotal;
+    });
+
+    document.getElementById("ordersCount").textContent = snapshot.size;
+    document.getElementById("usersCount").textContent = phonesSet.size;
+    document.getElementById("salesTotal").textContent = salesTotal;
+
+    const sortedProducts = Object.entries(productSales).sort((a,b)=>b[1]-a[1]);
+    let productsHTML = "<ul>";
+    sortedProducts.slice(0,10).forEach(p => { productsHTML += `<li>${p[0]} - كمية مباعة: ${p[1]}</li>`; });
+    productsHTML += "</ul>";
+    document.getElementById("topProducts").innerHTML = productsHTML;
+
+    const sortedClients = Object.entries(clientSales).sort((a,b)=>b[1]-a[1]);
+    let clientsHTML = "<ul>";
+    sortedClients.slice(0,10).forEach(c => { clientsHTML += `<li>${c[0]} - إجمالي شراء: ${c[1]} جنيه</li>`; });
+    clientsHTML += "</ul>";
+    document.getElementById("topClients").innerHTML = clientsHTML;
+});
+
+onSnapshot(productsCol, snapshot => {
+    let realCount = 0;
+    snapshot.forEach(doc => { if(doc.data().isReal) realCount++; });
+    document.getElementById("productsCount").textContent = realCount;
+});
+
+// إصلاح روابط sidebar
+document.getElementById("dashboardLink").addEventListener("click", ()=>{ window.location.href = "dashboard.html"; });
+document.getElementById("ordersLink").addEventListener("click", ()=>{ window.location.href = "orders.html"; });
+document.getElementById("productsLink").addEventListener("click", ()=>{ window.location.href = "admin-products.html"; });
+document.getElementById("usersLink").addEventListener("click", ()=>{ window.location.href = "users.html"; });
+document.getElementById("settingsLink").addEventListener("click", ()=>{ window.location.href = "settings.html"; });
+</script>
+
+</body>
+</html>
